@@ -49,6 +49,6 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: "PicPik ${{ github.ref_name }}"
           releaseBody: "PicPik release assets"
-          releaseDraft: true
+          releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}

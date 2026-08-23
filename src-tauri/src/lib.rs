@@ -121,7 +121,7 @@ fn remove_date_tokens(text: &str) -> String {
 fn token_to_regex(token: &str) -> String {
     if token.chars().all(|value| value.is_ascii_digit()) {
         format!(
-            r"(?:^|[^0-9])({})(?:[^0-9]|$)",
+            r"(?:^|[^0-9])(?:0*)({})(?:[^0-9]|$)",
             regex::escape(token)
         )
     } else {
@@ -645,6 +645,15 @@ mod tests {
         assert!(matches(&pattern, "DSC_3781.jpg"));
         assert!(matches(&pattern, "IMG_3717.jpg"));
         assert!(matches(&pattern, "IMG_3726.jpg"));
+    }
+
+    #[test]
+    fn matches_numbers_with_leading_zeros() {
+        let pattern = compile_matcher("1001 1002 1003", false).unwrap();
+        assert!(matches(&pattern, "01001.jpg"));
+        assert!(matches(&pattern, "01002.jpg"));
+        assert!(matches(&pattern, "01003.jpg"));
+        assert!(!matches(&pattern, "10010.jpg"));
     }
 
     #[test]
