@@ -594,6 +594,9 @@ pub fn run() {
             let main_window = app
                 .get_webview_window("main")
                 .expect("main window should exist");
+
+            #[cfg(target_os = "macos")]
+            {
             let main_for_close = main_window.clone();
             main_window.on_window_event(move |event| {
                 if let WindowEvent::CloseRequested { api, .. } = event {
@@ -601,6 +604,7 @@ pub fn run() {
                     let _ = main_for_close.hide();
                 }
             });
+            }
 
             let menu = Menu::default(app.handle())?;
             app.handle().set_menu(menu)?;
@@ -611,12 +615,16 @@ pub fn run() {
         .expect("error while building tauri application");
 
     app.run(|app_handle, event| {
-        if let RunEvent::Reopen { .. } = event {
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Reopen { .. } = &event {
             if let Some(window) = app_handle.get_webview_window("main") {
                 let _ = window.show();
                 let _ = window.set_focus();
             }
         }
+
+        #[cfg(not(target_os = "macos"))]
+        let _ = (app_handle, event);
     });
 }
 
