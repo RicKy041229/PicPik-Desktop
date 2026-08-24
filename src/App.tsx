@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -75,11 +75,42 @@ export default function App() {
     filename: "",
   });
   const [progressState, setProgressState] = useState<ProgressState>("idle");
+  const [uiScale, setUiScale] = useState(1);
   const scanTimer = useRef<number | undefined>(undefined);
   const patternRef = useRef(pattern);
   const rawRegexRef = useRef(rawRegex);
   patternRef.current = pattern;
   rawRegexRef.current = rawRegex;
+
+  useEffect(() => {
+    const updateUiScale = () => {
+      const isWindows = navigator.userAgent.includes("Windows");
+      if (!isWindows) {
+        setUiScale(1);
+        return;
+      }
+
+      const dpr = window.devicePixelRatio || 1;
+      const screenWidth = window.screen?.width || 1920;
+      let nextScale = 0.84;
+
+      if (screenWidth >= 2560 && dpr >= 2) {
+        nextScale = 0.9;
+      } else if (screenWidth >= 1920) {
+        nextScale = 0.86;
+      } else if (screenWidth >= 1440) {
+        nextScale = 0.84;
+      } else {
+        nextScale = 0.82;
+      }
+
+      setUiScale(nextScale);
+    };
+
+    updateUiScale();
+    window.addEventListener("resize", updateUiScale);
+    return () => window.removeEventListener("resize", updateUiScale);
+  }, []);
 
   async function runScan(folderPath: string, patternText: string, useRegex: boolean) {
     setBusy(true);
@@ -346,8 +377,11 @@ export default function App() {
         : "正在复制";
 
   return (
-    <div className="flex h-screen overflow-hidden bg-white text-neutral-900">
-      <aside className="flex w-80 shrink-0 flex-col gap-4 border-r border-neutral-200 bg-neutral-50 p-5">
+    <div
+      className="flex h-screen overflow-hidden bg-white text-neutral-900"
+      style={{ zoom: uiScale } as CSSProperties}
+    >
+      <aside className="flex w-72 shrink-0 flex-col gap-4 border-r border-neutral-200 bg-neutral-50 p-5">
         <div>
           <h1 className="flex items-baseline gap-2 text-xl font-bold">
             PicPik
@@ -578,7 +612,7 @@ export default function App() {
             <div className="mt-5 space-y-2 text-sm">
               <div className="flex justify-between gap-4">
                 <span className="text-neutral-500">版本</span>
-                <span className="text-neutral-800">1.0.0</span>
+                <span className="text-neutral-800">1.0.2</span>
               </div>
               <div className="flex justify-between gap-4">
                 <span className="text-neutral-500">开发者</span>
