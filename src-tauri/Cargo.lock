@@ -2514,7 +2514,7 @@ dependencies = [
 
 [[package]]
 name = "photo-picker-tauri"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "objc2-app-kit",
  "objc2-foundation",

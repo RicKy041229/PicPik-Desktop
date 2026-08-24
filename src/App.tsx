@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { LogicalSize } from "@tauri-apps/api/dpi";
 import { Settings } from "lucide-react";
 
 type PhotoItem = {
@@ -49,6 +50,9 @@ type ProgressPayload = {
 
 type ProgressState = "idle" | "running" | "success" | "error";
 
+const BASE_WIDTH = 1060;
+const BASE_HEIGHT = 760;
+
 export default function App() {
   const [sourceDir, setSourceDir] = useState("");
   const [outputDir, setOutputDir] = useState("");
@@ -59,7 +63,6 @@ export default function App() {
   const [matchedCount, setMatchedCount] = useState(0);
   const [notFound, setNotFound] = useState<string[]>([]);
   const [pattern, setPattern] = useState("");
-  const [rawRegex, setRawRegex] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("请选择照片文件夹");
   const [copyResult, setCopyResult] = useState<CopyResult | null>(null);
@@ -78,15 +81,17 @@ export default function App() {
   const [uiScale, setUiScale] = useState(1);
   const scanTimer = useRef<number | undefined>(undefined);
   const patternRef = useRef(pattern);
-  const rawRegexRef = useRef(rawRegex);
+  const lastScaleRef = useRef(0);
   patternRef.current = pattern;
-  rawRegexRef.current = rawRegex;
 
   useEffect(() => {
-    const updateUiScale = () => {
+    const updateUiScale = async () => {
       const isWindows = navigator.userAgent.includes("Windows");
       if (!isWindows) {
-        setUiScale(1);
+        if (lastScaleRef.current !== 1) {
+          lastScaleRef.current = 1;
+          setUiScale(1);
+        }
         return;
       }
 
@@ -104,15 +109,31 @@ export default function App() {
         nextScale = 0.82;
       }
 
+      if (Math.abs(nextScale - lastScaleRef.current) < 0.01) {
+        return;
+      }
+
+      lastScaleRef.current = nextScale;
       setUiScale(nextScale);
+
+      const windowInstance = getCurrentWebviewWindow();
+      await windowInstance.setSize(
+        new LogicalSize(
+          Math.round(BASE_WIDTH * nextScale),
+          Math.round(BASE_HEIGHT * nextScale),
+        ),
+      );
     };
 
-    updateUiScale();
-    window.addEventListener("resize", updateUiScale);
-    return () => window.removeEventListener("resize", updateUiScale);
+    void updateUiScale();
+    const handleResize = () => {
+      void updateUiScale();
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  async function runScan(folderPath: string, patternText: string, useRegex: boolean) {
+  async function runScan(folderPath: string, patternText: string) {
     setBusy(true);
     setProgressState("idle");
     setProgress({ current: 0, total: 0, filename: "" });
@@ -120,7 +141,7 @@ export default function App() {
       const result = await invoke<ScanResult>("scan_photos", {
         source: folderPath,
         patternText,
-        rawRegex: useRegex,
+        rawRegex: false,
       });
       setSourceDir(result.source_dir);
       setOutputDir(result.output_dir);
@@ -138,7 +159,7 @@ export default function App() {
       if (patternText.trim()) {
         void invoke("record_scan_log", {
           inputText: patternText,
-          rawRegex: useRegex,
+          rawRegex: false,
           matchedCount: result.matched_count,
           notFound: result.not_found,
           matchedFiles: result.files.map((file) => file.name),
@@ -159,7 +180,7 @@ export default function App() {
       setMessage("请一次只拖入一个文件夹");
       return;
     }
-    await runScan(paths[0], patternRef.current, rawRegexRef.current);
+    await runScan(paths[0], patternRef.current);
   }
 
   async function chooseFolder() {
@@ -169,7 +190,7 @@ export default function App() {
       title: "选择照片文件夹",
     });
     if (typeof selected === "string") {
-      await runScan(selected, pattern, rawRegex);
+      await runScan(selected, pattern);
     }
   }
 
@@ -177,7 +198,7 @@ export default function App() {
     window.clearTimeout(scanTimer.current);
     scanTimer.current = window.setTimeout(() => {
       if (sourceDir) {
-        void runScan(sourceDir, nextPattern, rawRegexRef.current);
+        void runScan(sourceDir, nextPattern);
       }
     }, 300);
   }
@@ -286,7 +307,6 @@ export default function App() {
     setMatchedCount(0);
     setNotFound([]);
     setPattern("");
-    setRawRegex(false);
     setCopyResult(null);
     setConflictOpen(false);
     setConflictFiles([]);
@@ -378,8 +398,13 @@ export default function App() {
 
   return (
     <div
-      className="flex h-screen overflow-hidden bg-white text-neutral-900"
-      style={{ zoom: uiScale } as CSSProperties}
+      className="flex overflow-hidden bg-white text-neutral-900"
+      style={{
+        width: BASE_WIDTH,
+        height: BASE_HEIGHT,
+        transform: `scale(${uiScale})`,
+        transformOrigin: "top left",
+      }}
     >
       <aside className="flex w-72 shrink-0 flex-col gap-4 border-r border-neutral-200 bg-neutral-50 p-5">
         <div>
@@ -435,19 +460,6 @@ export default function App() {
             scheduleScan(nextPattern);
           }}
         />
-
-        <label className="flex items-center gap-2 text-sm text-neutral-600">
-          <input
-            type="checkbox"
-            checked={rawRegex}
-            onChange={(event) => {
-              const checked = event.target.checked;
-              setRawRegex(checked);
-              if (sourceDir) void runScan(sourceDir, pattern, checked);
-            }}
-          />
-          把输入当作正则表达式
-        </label>
 
         <button
           type="button"
@@ -612,7 +624,7 @@ export default function App() {
             <div className="mt-5 space-y-2 text-sm">
               <div className="flex justify-between gap-4">
                 <span className="text-neutral-500">版本</span>
-                <span className="text-neutral-800">1.0.2</span>
+                <span className="text-neutral-800">1.0.3</span>
               </div>
               <div className="flex justify-between gap-4">
                 <span className="text-neutral-500">开发者</span>

@@ -1,6 +1,6 @@
 [package]
 name = "photo-picker-tauri"
-version = "1.0.2"
+version = "1.0.3"
 description = "PicPik"
 authors = ["ricky29 <ruiqi233@gmail.com>"]
 edition = "2021"

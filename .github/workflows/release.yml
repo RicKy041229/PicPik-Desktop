@@ -17,6 +17,8 @@ jobs:
         include:
           - platform: macos-latest
             args: --bundles dmg
+          - platform: macos-13
+            args: --bundles dmg --target x86_64-apple-darwin
           - platform: windows-latest
             args: --bundles nsis
 
@@ -36,7 +38,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || 'x86_64-pc-windows-msvc' }}
+          targets: ${{ startsWith(matrix.platform, 'macos-') && 'aarch64-apple-darwin,x86_64-apple-darwin' || 'x86_64-pc-windows-msvc' }}
 
       - uses: Swatinem/rust-cache@v2
         with:
