@@ -1,44 +1,95 @@
-# PicPik 📸
-[![Built with Codex](https://img.shields.io/badge/Built%20with-Codex-informational)](https://openai.com)
+<div align="center">
 
-> 告别按住 Ctrl 一个个点选照片的折磨。拖入文件夹，粘贴客户发来的杂乱文本，自动挑出目标照片。
-> 
-**纯本地运行 | Windows & macOS 双端支持 | 拖入、粘贴，高效选片**
-## 解决什么痛点？
-做影楼后期、独立摄影师最头疼的日常之一就是选片归档，客户微信甩过来的选片编号通常长这样：
-> “选好了：12, 15 18 20 还有DSC_0023，后面连拍的089-092都要，加上501”
-> 
-传统做法是在资源管理器或访达里，按住 Ctrl / Cmd 瞪大眼睛一个个点。  
-一旦中途手抖误触空白处，所有选中的文件瞬间取消，只能从头再来。  
-  
-**⭐️ PicPik 的逻辑非常简单：你负责粘文本，它负责挑出文件。**
-## 核心特性
- * **极致抗“脏数据”匹配**  
-   内置专门针对相机文件命名格式（DSC、IMG、RAW 等）与各类奇葩聊天缩写深度提炼的正则引擎。无惧中英文标点混用、空格、换行、连字符范围（如 12-15）或夹杂的客套废话，精准提取数字编号。
- * **毫秒级性能，零幻觉**  
-   底座采用 Rust + Tauri，不依赖云端大模型，没有网络延迟，没有 Token 费用，更没有“AI 偶尔算错漏选”的玄学问题。匹配到复制完成，眨眼搞定。
- * **隐私安全，纯本地运作**  
-   无需联网，无需上传网盘或接入第三方服务，商业原片与客户选片隐私 100% 留在本机。
- * **轻量跨平台**  
-   告别臃肿的 Electron，安装包极小，内存占用几乎忽略不计，原生支持 Windows 与 macOS。
- * **日志反馈机制，持续进化**  
-   内置识别日志导出功能。遇到算法没覆盖到的奇葩输入 Case？一键导出日志提交反馈，下个版本直接优化匹配规则。
-## 工作流程
-[拖入源照片文件夹] 
-        ➡️
-[直接粘贴客户消息] 
-        ➡️
-[点击「一键选片」] 
-        ➡️
-[点击「打开选片目录」]
+<img src="./src/assets/app-icon.png" width="84" height="84" alt="PicPik" />
+
+<h1>PicPik</h1>
+
+<p>本地桌面选片工具。拖入照片文件夹，粘贴客户发来的选片编号，自动筛出并复制对应原片。</p>
+
+<p>
+  <a href="https://github.com/RicKy041229/PicPik-Desktop/releases/latest">
+    <img src="https://img.shields.io/github/v/release/RicKy041229/PicPik-Desktop?style=flat-square&color=5e56eb" alt="Latest Release" />
+  </a>
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-52525b?style=flat-square" alt="Platform" />
+  <img src="https://img.shields.io/badge/Built%20with-Antigravity-5e56eb?style=flat-square" alt="Built with Antigravity" />
+  <a href="#开源协议">
+    <img src="https://img.shields.io/badge/license-MIT-15803d?style=flat-square" alt="MIT License" />
+  </a>
+</p>
+
+<p>
+  <a href="#下载与安装">下载安装</a> ·
+  <a href="#主要功能">主要功能</a> ·
+  <a href="#使用方式">使用方式</a> ·
+  <a href="#识别异常反馈">问题反馈</a> ·
+  <a href="#本地开发">本地开发</a>
+</p>
+
+</div>
+
+---
+
+## 背景
+
+影楼后期和独立摄影师在交付选片时，客户从微信或聊天记录里发来的编号通常格式不一，例如：
+
+> 选好了：0104, 0105 还有 DSC_0023，5月15日博山 3781，把0093和0094也加进去
+
+在资源管理器或访达里按住 `Ctrl` / `Cmd` 逐张点选不仅费时，中途误触空白处还会取消所有已选中的文件。PicPik 用于直接从这类非标准文本里提取编号、对照原片目录完成筛选，并把选中的文件复制到输出目录。
+
+## 主要功能
+
+- 从杂乱文本中提取照片编号，支持中英文标点混用、空格、换行、常见相机前缀（如 `DSC_`、`IMG_`），以及夹杂日期或口语说明的聊天记录
+- 全程在本地完成文件扫描与复制，不需要联网，也不上传原片或目录信息
+- 支持常见图片和相机 RAW 格式：`JPG / JPEG / PNG / HEIC / HEIF / WEBP / TIFF / BMP / AVIF`，以及 `ARW / CR2 / CR3 / NEF / DNG / RAF / ORF / RW2 / PEF / SR2 / RAW`
+- 内置剪贴板快捷粘贴、实时匹配统计，以及按「全部 / 已匹配 / 未找到」筛选核对漏选编号
+- 默认输出到原目录下的 `<原文件夹名>_已选好` 子目录，也支持在顶栏自定义输出路径；遇到同名文件时会提示跳过或覆盖
+- 基于 Tauri 与 Rust 构建，支持 Windows（免安装单文件）与 macOS（Apple Silicon / Intel）
+
+## 使用方式
+
+1. 将存放原片的文件夹拖入左侧区域，或点击选择文件夹。
+2. 在「筛选编号」输入框中粘贴客户发来的编号文本（也可直接点右上角「粘贴」按钮）。
+3. 在右侧列表确认「已匹配」和「未找到」的编号。
+4. 如需更改保存位置，可在顶栏切换输出目录；确认后点击「一键选片」，等待复制完成即可打开输出文件夹。
+
 ## 下载与安装
-前往 Releases 页面 下载对应系统的最新安装包：
- * Windows: 下载 .exe 安装程序。
- * macOS: 下载 .dmg 文件，拖入 Applications 目录即可。
-## 正则迭代与反馈
-客户的打字习惯千奇百怪。如果你在使用中遇到了漏选或识别错误的文本输入：
- * 点击界面上的 「导出日志」。
- * 提交 GitHub Issue 并附上该段日志（日志仅记录匹配字符串特征，绝不抓取本地图片内容）。
- * 你的样本将被提炼加入正则特征库，并在下一个版本中修复。
+
+前往 [Releases 页面](https://github.com/RicKy041229/PicPik-Desktop/releases) 下载对应系统的安装包：
+
+| 平台 | 文件名 | 安装说明 |
+| :--- | :--- | :--- |
+| Windows (64-bit) | `PicPik-x.x.x-windows-x64.exe` | 免安装单文件，下载后双击即可运行 |
+| macOS (Apple Silicon / M 系列) | `PicPik-x.x.x-macos-arm64.dmg` | 打开 DMG，将 PicPik 拖入 `Applications` 目录 |
+| macOS (Intel) | `PicPik-x.x.x-macos-x64.dmg` | 打开 DMG，将 PicPik 拖入 `Applications` 目录 |
+
+## 识别异常反馈
+
+如果遇到客户文本漏选或误识别的情况：
+
+1. 点击窗口右上角的「设置」，选择「导出日志」。
+2. 在 [GitHub Issues](https://github.com/RicKy041229/PicPik-Desktop/issues) 提交问题并附上导出的日志文件（也可发送至 `ruiqi233@gmail.com`）。
+
+日志仅记录输入的文本与匹配结果，不读取照片内容，本地默认最多保留 3 个月。
+
+## 本地开发
+
+环境要求：Node.js 22+、pnpm 12+、Rust（stable）。
+
+```bash
+# 安装前端依赖
+pnpm install
+
+# 启动开发环境
+pnpm tauri dev
+
+# 运行 Rust 单元测试
+cargo test --manifest-path src-tauri/Cargo.toml
+
+# 构建当前平台发行包
+pnpm tauri build
+```
+
 ## 开源协议
-本项目采用 MIT License
+
+本项目基于 [MIT License](https://opensource.org/licenses/MIT) 开源。
