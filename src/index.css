@@ -2,81 +2,106 @@
 @import "tw-animate-css";
 
 :root {
-  --background: oklch(0.985 0.004 296.5);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.48 0.18 293);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.94 0.02 294);
-  --secondary-foreground: oklch(0.25 0.04 293);
-  --muted: oklch(0.96 0.008 296);
-  --muted-foreground: oklch(0.52 0.02 296);
-  --accent: oklch(0.93 0.03 294);
-  --accent-foreground: oklch(0.25 0.04 293);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.9 0.012 296);
-  --input: oklch(0.9 0.012 296);
-  --ring: oklch(0.48 0.18 293);
-  --radius: 0.85rem;
+  --bg-window: #fafaf8;
+  --bg-sidebar: #f3f3f1;
+  --bg-canvas: #fafaf8;
+  --bg-surface: #ffffff;
+  --bg-raised: #f0f0ee;
 
-  --text-main: #1d1d1f;
-  --text-secondary: #5d5d61;
-  --text-tertiary: #8e8e93;
-  --border-color: rgba(0, 0, 0, 0.16);
-  --border-subtle: rgba(0, 0, 0, 0.08);
-  --header-bg: rgba(246, 246, 248, 0.82);
-  --sidebar-bg: rgba(242, 242, 247, 0.78);
-  --accent-primary: #007aff;
+  --border-hairline: rgba(24, 24, 27, 0.08);
+  --border-control: rgba(24, 24, 27, 0.12);
+  --border-strong: rgba(24, 24, 27, 0.2);
+
+  --text-primary: #18181b;
+  --text-secondary: #52525b;
+  --text-muted: #71717a;
+
+  --brand-start: #7b5cf0;
+  --brand-mid: #5f66eb;
+  --brand-end: #4680f5;
+  --brand-gradient: linear-gradient(135deg, #7b5cf0 0%, #5f66eb 52%, #4680f5 100%);
+  --brand-soft-tint: linear-gradient(
+    135deg,
+    rgba(139, 104, 255, 0.065) 0%,
+    rgba(82, 148, 255, 0.065) 100%
+  );
+  --brand-soft-tint-hover: linear-gradient(
+    135deg,
+    rgba(139, 104, 255, 0.11) 0%,
+    rgba(82, 148, 255, 0.11) 100%
+  );
+  --brand-loaded-tint: linear-gradient(
+    135deg,
+    rgba(139, 104, 255, 0.14) 0%,
+    rgba(109, 115, 248, 0.11) 52%,
+    rgba(82, 148, 255, 0.14) 100%
+  );
+  --brand-loaded-tint-hover: linear-gradient(
+    135deg,
+    rgba(139, 104, 255, 0.18) 0%,
+    rgba(109, 115, 248, 0.14) 52%,
+    rgba(82, 148, 255, 0.18) 100%
+  );
+  --accent: #5e56eb;
+  --accent-hover: #4c44d8;
+
+  --semantic-success: #15803d;
+  --semantic-warning: #b45309;
+  --semantic-danger: #dc2626;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --font-sans:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    "Microsoft YaHei UI",
+    "Segoe UI",
+    sans-serif;
+  --font-mono:
+    "JetBrains Mono",
+    "Cascadia Code",
+    "SFMono-Regular",
+    ui-monospace,
+    Consolas,
+    monospace;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  --default-transition-duration: 150ms;
 }
 
-* {
-  border-color: var(--border);
-  outline-color: color-mix(in oklab, var(--ring) 50%, transparent);
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  border-color: var(--border-hairline);
 }
 
-body {
+html {
+  zoom: 1.1;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
   margin: 0;
-  min-width: 900px;
-  min-height: 660px;
-  background: var(--background);
-  color: var(--foreground);
-  font-family:
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    Roboto,
-    "PingFang SC",
-    sans-serif;
+  padding: 0;
+  overflow: hidden;
+  background: var(--bg-window);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
 }
 
 button,
@@ -85,34 +110,68 @@ input {
   font: inherit;
 }
 
-.macos-glass {
-  background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.78), rgba(242, 242, 247, 0.68));
-  backdrop-filter: blur(24px) saturate(150%);
-  -webkit-backdrop-filter: blur(24px) saturate(150%);
+button:not(:disabled) {
+  cursor: pointer;
 }
 
-.macos-window-shadow {
-  box-shadow:
-    0 24px 70px rgba(0, 0, 0, 0.22),
-    0 3px 12px rgba(0, 0, 0, 0.12);
+@layer components {
+  .brand-gradient-bg {
+    background-image: var(--brand-gradient);
+  }
+
+  .brand-drop-surface {
+    background-image: var(--brand-soft-tint);
+  }
+
+  .brand-drop-surface:hover,
+  .brand-drop-surface-active {
+    background-image: var(--brand-soft-tint-hover);
+  }
+
+  .brand-drop-loaded {
+    background-image: var(--brand-loaded-tint);
+  }
+
+  .brand-drop-loaded:hover {
+    background-image: var(--brand-loaded-tint-hover);
+  }
 }
 
-.macos-card {
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  backdrop-filter: blur(18px) saturate(130%);
-  -webkit-backdrop-filter: blur(18px) saturate(130%);
+@keyframes progress-sheen {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
 }
 
-.macos-sidebar {
-  background: var(--sidebar-bg);
-  backdrop-filter: blur(24px) saturate(140%);
-  -webkit-backdrop-filter: blur(24px) saturate(140%);
+.progress-sheen {
+  animation: progress-sheen 1.15s linear infinite;
 }
 
-.macos-input {
-  background: rgba(255, 255, 255, 0.84);
-  border: 1px solid rgba(0, 0, 0, 0.14);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.06);
+@media (prefers-reduced-motion: reduce) {
+  .progress-sheen {
+    animation: none;
+    display: none;
+  }
+}
+
+/* Refined thin desktop scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(24, 24, 27, 0.14);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(24, 24, 27, 0.26);
 }

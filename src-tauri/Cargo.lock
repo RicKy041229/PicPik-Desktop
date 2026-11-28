@@ -2513,8 +2513,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "photo-picker-tauri"
-version = "1.0.3"
+name = "picpik"
+version = "1.1.0"
 dependencies = [
  "objc2-app-kit",
  "objc2-foundation",

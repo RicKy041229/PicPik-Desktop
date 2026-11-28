@@ -4,9 +4,13 @@ use std::collections::HashSet;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+#[cfg(target_os = "macos")]
 use tauri::menu::Menu;
-use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
+#[cfg(target_os = "macos")]
+use tauri::{RunEvent, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager};
 #[cfg(not(target_os = "macos"))]
 use tauri_plugin_opener::OpenerExt;
 
@@ -112,8 +116,12 @@ fn clean_token(raw: &str) -> Option<String> {
 }
 
 fn remove_date_tokens(text: &str) -> String {
-    let date_full = Regex::new(r"(\d*)(\d{1,2})月(\d{1,2})[日号]?").unwrap();
-    let date_short = Regex::new(r"(\d*)(\d{1,2})月[日号]?").unwrap();
+    static DATE_FULL: OnceLock<Regex> = OnceLock::new();
+    static DATE_SHORT: OnceLock<Regex> = OnceLock::new();
+    let date_full =
+        DATE_FULL.get_or_init(|| Regex::new(r"(\d*)(\d{1,2})月(\d{1,2})[日号]?").unwrap());
+    let date_short =
+        DATE_SHORT.get_or_init(|| Regex::new(r"(\d*)(\d{1,2})月[日号]?").unwrap());
     let cleaned = date_full.replace_all(text, "$1 ");
     date_short.replace_all(cleaned.as_ref(), "$1 ").to_string()
 }
@@ -130,8 +138,9 @@ fn token_to_regex(token: &str) -> String {
 }
 
 fn extract_tokens(text: &str) -> Vec<String> {
+    static TOKEN_REGEX: OnceLock<Regex> = OnceLock::new();
     let cleaned = remove_date_tokens(text);
-    let token_regex = Regex::new(r"[A-Za-z0-9]+").unwrap();
+    let token_regex = TOKEN_REGEX.get_or_init(|| Regex::new(r"[A-Za-z0-9]+").unwrap());
     let mut tokens: Vec<String> = Vec::new();
 
     for value in token_regex.find_iter(&cleaned) {
@@ -200,6 +209,39 @@ fn output_directory(source: &Path) -> PathBuf {
     source.join(format!("{name}_已选好"))
 }
 
+fn resolve_output_directory(source: &Path, custom_output_dir: Option<&str>) -> PathBuf {
+    if let Some(custom) = custom_output_dir
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        PathBuf::from(custom)
+    } else {
+        output_directory(source)
+    }
+}
+
+fn is_same_path(a: &Path, b: &Path) -> bool {
+    if let (Ok(ca), Ok(cb)) = (fs::canonicalize(a), fs::canonicalize(b)) {
+        return ca == cb;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let sa = a
+            .to_string_lossy()
+            .trim_end_matches(['\\', '/'])
+            .to_lowercase();
+        let sb = b
+            .to_string_lossy()
+            .trim_end_matches(['\\', '/'])
+            .to_lowercase();
+        sa == sb
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        a == b
+    }
+}
+
 fn unique_target(output_dir: &Path, source: &Path) -> PathBuf {
     let file_name = source
         .file_name()
@@ -224,8 +266,11 @@ fn unique_target(output_dir: &Path, source: &Path) -> PathBuf {
     target
 }
 
-#[tauri::command]
-fn scan_photos(source: String, pattern_text: String, raw_regex: bool) -> Result<ScanResult, String> {
+fn scan_photos_sync(
+    source: String,
+    pattern_text: String,
+    raw_regex: bool,
+) -> Result<ScanResult, String> {
     let raw_source = Path::new(&source);
     if !raw_source.is_dir() {
         return Err("请拖入文件夹，而不是单个文件".to_string());
@@ -315,15 +360,30 @@ fn scan_photos(source: String, pattern_text: String, raw_regex: bool) -> Result<
 }
 
 #[tauri::command]
+async fn scan_photos(
+    source: String,
+    pattern_text: String,
+    raw_regex: bool,
+) -> Result<ScanResult, String> {
+    tauri::async_runtime::spawn_blocking(move || scan_photos_sync(source, pattern_text, raw_regex))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn copy_selected(
     app: AppHandle,
     source: String,
     files: Vec<String>,
     mode: String,
+    output_dir: Option<String>,
 ) -> Result<CopyResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let source = source_directory(Path::new(&source));
-        let output_dir = output_directory(&source);
+        let output_dir = resolve_output_directory(&source, output_dir.as_deref());
+        if is_same_path(&source, &output_dir) {
+            return Err("输出目录不能与原照片文件夹相同".to_string());
+        }
         fs::create_dir_all(&output_dir).map_err(|error| format!("无法创建输出文件夹：{error}"))?;
 
         let total = files.len();
@@ -339,10 +399,11 @@ async fn copy_selected(
                 .unwrap_or("")
                 .to_string();
 
+            // Show the file currently being processed before writing to disk
             let _ = app.emit(
                 "copy-progress",
                 ProgressPayload {
-                    current: index + 1,
+                    current: index,
                     total,
                     filename: filename.clone(),
                 },
@@ -351,19 +412,32 @@ async fn copy_selected(
             let plain_target = output_dir.join(&filename);
             if mode == "skip" && plain_target.exists() {
                 skipped.push(file.clone());
-                continue;
-            }
-
-            let target = if mode == "overwrite" {
-                plain_target
             } else {
-                unique_target(&output_dir, &source_path)
-            };
+                let target = if mode == "overwrite" {
+                    plain_target
+                } else {
+                    unique_target(&output_dir, &source_path)
+                };
 
-            match fs::copy(&source_path, &target) {
-                Ok(_) => succeeded.push(file.clone()),
-                Err(error) => failed.push((file.clone(), error.to_string())),
+                if is_same_path(&source_path, &target) {
+                    failed.push((file.clone(), "目标路径与原文件相同".to_string()));
+                } else {
+                    match fs::copy(&source_path, &target) {
+                        Ok(_) => succeeded.push(file.clone()),
+                        Err(error) => failed.push((file.clone(), error.to_string())),
+                    }
+                }
             }
+
+            // Advance progress only after the file has actually finished copying or skipping
+            let _ = app.emit(
+                "copy-progress",
+                ProgressPayload {
+                    current: index + 1,
+                    total,
+                    filename,
+                },
+            );
         }
 
         Ok(CopyResult {
@@ -378,29 +452,40 @@ async fn copy_selected(
 }
 
 #[tauri::command]
-fn check_copy_conflicts(source: String, files: Vec<String>) -> Result<ConflictCheck, String> {
-    let source = source_directory(Path::new(&source));
-    let output_dir = output_directory(&source);
-    let mut existing = Vec::new();
-
-    for file in files {
-        let file_name = PathBuf::from(&file)
-            .file_name()
-            .and_then(|value| value.to_str())
-            .unwrap_or("")
-            .to_string();
-        if !file_name.is_empty() && output_dir.join(&file_name).exists() {
-            existing.push(file_name);
+async fn check_copy_conflicts(
+    source: String,
+    files: Vec<String>,
+    output_dir: Option<String>,
+) -> Result<ConflictCheck, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let source = source_directory(Path::new(&source));
+        let output_dir = resolve_output_directory(&source, output_dir.as_deref());
+        if is_same_path(&source, &output_dir) {
+            return Err("输出目录不能与原照片文件夹相同".to_string());
         }
-    }
+        let mut existing = Vec::new();
 
-    existing.sort_by_key(|name| name.to_lowercase());
-    existing.dedup();
+        for file in files {
+            let file_name = PathBuf::from(&file)
+                .file_name()
+                .and_then(|value| value.to_str())
+                .unwrap_or("")
+                .to_string();
+            if !file_name.is_empty() && output_dir.join(&file_name).exists() {
+                existing.push(file_name);
+            }
+        }
 
-    Ok(ConflictCheck {
-        output_dir: output_dir.to_string_lossy().to_string(),
-        existing,
+        existing.sort_by_key(|name| name.to_lowercase());
+        existing.dedup();
+
+        Ok(ConflictCheck {
+            output_dir: output_dir.to_string_lossy().to_string(),
+            existing,
+        })
     })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[cfg(target_os = "macos")]
@@ -530,51 +615,76 @@ fn open_log_folder(app: &AppHandle, path: &Path) -> Result<(), String> {
     }
 }
 
-#[tauri::command]
-fn export_logs(app: AppHandle) -> Result<ExportLogResult, String> {
-    prune_old_logs(&app)?;
+fn is_daily_scan_log(path: &Path) -> bool {
+    if path.extension().and_then(|value| value.to_str()) != Some("log") {
+        return false;
+    }
+    path.file_name()
+        .and_then(|value| value.to_str())
+        .map(|name| name.starts_with("picpik_"))
+        .unwrap_or(false)
+}
 
-    let dir = log_directory(&app)?;
-    fs::create_dir_all(&dir).map_err(|error| format!("无法创建日志目录：{error}"))?;
-
-    let timestamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
-    let export_path = dir.join(format!("PicPik_logs_{timestamp}.log"));
-
+fn collect_daily_scan_logs(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut log_files = Vec::new();
-    for entry in fs::read_dir(&dir).map_err(|error| format!("无法读取日志目录：{error}"))? {
+    for entry in fs::read_dir(dir).map_err(|error| format!("无法读取日志目录：{error}"))? {
         let entry = entry.map_err(|error| format!("无法读取日志文件：{error}"))?;
         let path = entry.path();
-        if path.extension().and_then(|value| value.to_str()) == Some("log") {
+        if path.is_file() && is_daily_scan_log(&path) {
             log_files.push(path);
         }
     }
     log_files.sort();
+    Ok(log_files)
+}
 
-    let mut output = String::new();
-    for path in &log_files {
-        let name = path
-            .file_name()
-            .and_then(|value| value.to_str())
-            .unwrap_or("log");
-        let content = fs::read_to_string(path).unwrap_or_default();
-        output.push_str(&format!("--- {name}\n"));
-        output.push_str(&content);
-        if !content.ends_with('\n') {
-            output.push('\n');
+#[tauri::command]
+async fn export_logs(app: AppHandle) -> Result<ExportLogResult, String> {
+    let app_for_task = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        prune_old_logs(&app_for_task)?;
+
+        let dir = log_directory(&app_for_task)?;
+        fs::create_dir_all(&dir).map_err(|error| format!("无法创建日志目录：{error}"))?;
+
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let export_path = dir.join(format!("PicPik_logs_{timestamp}.log"));
+        let log_files = collect_daily_scan_logs(&dir)?;
+
+        let mut output = String::new();
+        for path in &log_files {
+            let name = path
+                .file_name()
+                .and_then(|value| value.to_str())
+                .unwrap_or("log");
+            let content = fs::read_to_string(path).unwrap_or_default();
+            output.push_str(&format!("--- {name}\n"));
+            output.push_str(&content);
+            if !content.ends_with('\n') {
+                output.push('\n');
+            }
         }
-    }
 
-    fs::write(&export_path, output).map_err(|error| format!("无法导出日志：{error}"))?;
-    open_log_folder(&app, &dir)?;
+        fs::write(&export_path, output).map_err(|error| format!("无法导出日志：{error}"))?;
 
-    Ok(ExportLogResult {
-        export_path: export_path.to_string_lossy().to_string(),
-        log_dir: dir.to_string_lossy().to_string(),
-        exported_files: log_files.len(),
+        Ok::<(PathBuf, ExportLogResult), String>((
+            dir.clone(),
+            ExportLogResult {
+                export_path: export_path.to_string_lossy().to_string(),
+                log_dir: dir.to_string_lossy().to_string(),
+                exported_files: log_files.len(),
+            },
+        ))
     })
+    .await
+    .map_err(|error| error.to_string())??;
+
+    let (dir, export_result) = result;
+    open_log_folder(&app, &dir)?;
+    Ok(export_result)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -595,19 +705,27 @@ pub fn run() {
                 .get_webview_window("main")
                 .expect("main window should exist");
 
-            #[cfg(target_os = "macos")]
+            #[cfg(target_os = "windows")]
             {
-            let main_for_close = main_window.clone();
-            main_window.on_window_event(move |event| {
-                if let WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    let _ = main_for_close.hide();
-                }
-            });
+                let _ = main_window.set_decorations(false);
             }
 
-            let menu = Menu::default(app.handle())?;
-            app.handle().set_menu(menu)?;
+            #[cfg(target_os = "macos")]
+            {
+                let main_for_close = main_window.clone();
+                main_window.on_window_event(move |event| {
+                    if let WindowEvent::CloseRequested { api, .. } = event {
+                        api.prevent_close();
+                        let _ = main_for_close.hide();
+                    }
+                });
+
+                let menu = Menu::default(app.handle())?;
+                app.handle().set_menu(menu)?;
+            }
+
+            #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+            let _ = main_window;
 
             Ok(())
         })
@@ -700,14 +818,14 @@ mod tests {
     #[test]
     fn scan_reports_not_found_tokens() {
         let root = std::env::temp_dir().join(format!(
-            "photo-picker-scan-{}",
+            "picpik-scan-{}",
             std::process::id()
         ));
         fs::create_dir_all(&root).unwrap();
         fs::write(root.join("DSC_1001.jpg"), b"x").unwrap();
         fs::write(root.join("IMG_0234.jpg"), b"x").unwrap();
 
-        let result = scan_photos(
+        let result = scan_photos_sync(
             root.to_string_lossy().to_string(),
             "1001 9999 0234".to_string(),
             false,
@@ -722,13 +840,13 @@ mod tests {
     #[test]
     fn scan_matches_camera_filename() {
         let root = std::env::temp_dir().join(format!(
-            "photo-picker-camera-{}",
+            "picpik-camera-{}",
             std::process::id()
         ));
         fs::create_dir_all(&root).unwrap();
         fs::write(root.join("IV7A1887.jpg"), b"x").unwrap();
 
-        let result = scan_photos(
+        let result = scan_photos_sync(
             root.to_string_lossy().to_string(),
             "IV7A1887.jpg".to_string(),
             false,
@@ -737,6 +855,57 @@ mod tests {
 
         assert_eq!(result.matched_count, 1);
         assert!(result.not_found.is_empty());
+        fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn export_logs_ignores_previously_exported_archives() {
+        let root = std::env::temp_dir().join(format!(
+            "picpik-logs-{}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("picpik_20100.log"), b"line1\n").unwrap();
+        fs::write(root.join("picpik_20101.log"), b"line2\n").unwrap();
+        fs::write(root.join("PicPik_logs_1700000000.log"), b"exported\n").unwrap();
+        fs::write(root.join("notes.txt"), b"ignored\n").unwrap();
+
+        let logs = collect_daily_scan_logs(&root).unwrap();
+        let names: Vec<String> = logs
+            .iter()
+            .filter_map(|p| p.file_name().and_then(|n| n.to_str()).map(String::from))
+            .collect();
+
+        assert_eq!(names, vec!["picpik_20100.log", "picpik_20101.log"]);
+        fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn resolve_output_directory_defaults_and_overrides() {
+        let source = Path::new("/tmp/wedding_shoot");
+        assert_eq!(
+            resolve_output_directory(source, None),
+            source.join("wedding_shoot_已选好")
+        );
+        assert_eq!(
+            resolve_output_directory(source, Some("   ")),
+            source.join("wedding_shoot_已选好")
+        );
+        assert_eq!(
+            resolve_output_directory(source, Some("/tmp/custom_out")),
+            PathBuf::from("/tmp/custom_out")
+        );
+    }
+
+    #[test]
+    fn same_path_detects_identical_directory() {
+        let root = std::env::temp_dir().join(format!(
+            "picpik-same-{}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&root).unwrap();
+        assert!(is_same_path(&root, &root));
+        assert!(!is_same_path(&root, &root.join("sub")));
         fs::remove_dir_all(root).ok();
     }
 }

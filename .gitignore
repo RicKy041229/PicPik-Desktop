@@ -1,5 +1,37 @@
-node_modules
-dist
-src-tauri/target
-src-tauri/gen
+# Dependencies & frontend build
+node_modules/
+node_modules_broken*/
+.pnpm-store/
+dist/
+*.tsbuildinfo
 *.local
+.env
+.env.*
+!.env.example
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Rust & Tauri build artifacts
+src-tauri/target/
+src-tauri/gen/
+*.pdb
+
+# Local mirror configs (keep CI on default registries)
+.cargo/config.toml
+.npmrc
+
+# Backups, test photos & runtime logs
+.codex-backups/
+test_photos/
+*_已选好/
+*.log
+
+# OS & editor files
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
